@@ -1,58 +1,87 @@
-<script>
-async function sha256HexClient(str) {
-  const buf = new TextEncoder().encode(String(str));
-  const hash = await crypto.subtle.digest("SHA-256", buf);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zeuss Shop</title>
+</head>
+<body style="background:#111;color:#fff;font-family:sans-serif;padding:20px;">
+  <h3>Zeuss Shop</h3>
+  <button onclick="testLoad('BETVIP', 'TX')">Test BETVIP TX</button>
+  <button onclick="testLoad('BETVIP', 'MD5')">Test BETVIP MD5</button>
+  <button onclick="testLoad('LC79', 'TX')">Test LC79 TX</button>
+  <button onclick="testLoad('LC79', 'MD5')">Test LC79 MD5</button>
+  <pre id="out" style="margin-top:16px;white-space:pre-wrap;"></pre>
 
-function xorFromBase64Client(b64, key) {
-  const bin = atob(b64);
-  const data = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+  <script>
+    async function sha256HexClient(str) {
+      const buf = new TextEncoder().encode(String(str));
+      const hash = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(hash))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
 
-  const keyBytes = new TextEncoder().encode(String(key));
-  const out = new Uint8Array(data.length);
-  for (let i = 0; i < data.length; i++) {
-    out[i] = data[i] ^ keyBytes[i % keyBytes.length];
-  }
-  return new TextDecoder().decode(out);
-}
+    function xorFromBase64Client(b64, key) {
+      const bin = atob(b64);
+      const data = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
 
-function getDevId() {
-  let id = localStorage.getItem("zeuss_dev_id");
-  if (!id) {
-    id = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
-    localStorage.setItem("zeuss_dev_id", id);
-  }
-  return id;
-}
+      const keyBytes = new TextEncoder().encode(String(key));
+      const out = new Uint8Array(data.length);
+      for (let i = 0; i < data.length; i++) {
+        out[i] = data[i] ^ keyBytes[i % keyBytes.length];
+      }
+      return new TextDecoder().decode(out);
+    }
 
-async function fetchPrediction(game, type) {
-  const g = String(game).toUpperCase();
-  const t = String(type).toUpperCase();
-  const ts = Date.now();
-  const nonce = Math.random().toString(36).slice(2, 12);
-  const devId = getDevId();
+    function getDevId() {
+      let id = localStorage.getItem("zeuss_dev_id");
+      if (!id) {
+        id = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
+        localStorage.setItem("zeuss_dev_id", id);
+      }
+      return id;
+    }
 
-  const proof = await sha256HexClient(`${g}:${t}:${ts}:${nonce}:${devId}`);
-  const url = `/api/stream?g=${encodeURIComponent(g)}&t=${encodeURIComponent(t)}&ts=${ts}&n=${encodeURIComponent(nonce)}`;
+    async function fetchPrediction(game, type) {
+      const g = String(game).toUpperCase();
+      const t = String(type).toUpperCase();
+      const ts = Date.now();
+      const nonce = Math.random().toString(36).slice(2, 12);
+      const devId = getDevId();
 
-  const res = await fetch(url, {
-    headers: {
-      "X-Zeuss-Proof": proof,
-      "X-Zeuss-Dev": devId,
-    },
-  });
+      const proof = await sha256HexClient(`${g}:${t}:${ts}:${nonce}:${devId}`);
+      const url = `/api/stream?g=${encodeURIComponent(g)}&t=${encodeURIComponent(t)}&ts=${ts}&n=${encodeURIComponent(nonce)}`;
 
-  const json = await res.json();
-  if (!res.ok || !json.ok) {
-    throw new Error(json.error || "Request failed");
-  }
+      const res = await fetch(url, {
+        headers: {
+          "X-Zeuss-Proof": proof,
+          "X-Zeuss-Dev": devId,
+        },
+      });
 
-  const xorKey = (await sha256HexClient(`${nonce}:${devId}:${ts}`)).slice(0, 32);
-  const plainText = xorFromBase64Client(json.payload, xorKey);
-  return JSON.parse(plainText);
-}
-</script>
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Request failed");
+      }
+
+      const xorKey = (await sha256HexClient(`${nonce}:${devId}:${ts}`)).slice(0, 32);
+      const plainText = xorFromBase64Client(json.payload, xorKey);
+      return JSON.parse(plainText);
+    }
+
+    async function testLoad(game, type) {
+      const out = document.getElementById("out");
+      out.textContent = "Đang tải...";
+      try {
+        const data = await fetchPrediction(game, type);
+        out.textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        out.textContent = "Lỗi: " + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
+p
